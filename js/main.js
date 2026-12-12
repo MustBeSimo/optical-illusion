@@ -71,6 +71,8 @@ const save = () => {
 const sculpture = new Sculpture($('art')),
   field = new Field(),
   layer = new MaskLayer();
+// Keep a consistent level of detail across phone rotations.
+const compact = matchMedia('(pointer: coarse) and (max-width: 1024px)').matches;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let playing = !reduced.matches,
   motion = false,
@@ -93,7 +95,7 @@ function fit() {
     h = screen.clientHeight;
   if (!w || !h) return;
   if (w !== sculpture.width || h !== sculpture.height) {
-    sculpture.resize(w, h);
+    sculpture.resize(w, h, compact ? 1.6 : 2);
     glow.resize(w, h);
   }
   // Custom masks need only enough pixels to seed the light renderer.
@@ -120,15 +122,18 @@ function frame(dt) {
     mask = layer.buf;
   } else {
     time += (dt * state.speed) / 100;
-    if (sculpture.points) {
+    // With matching velocities both renderers sample only the background.
+    // Keep time advancing so restoring the figure resumes at the right pose.
+    const hidden = !reveal && (motion ? state.gap === 0 : matched);
+    if (!hidden && sculpture.points) {
       if (dirty || dt * state.speed) {
         sculpture.project(time);
         if (motion || !reveal) sculpture.mask(layer);
       }
       if (!motion && reveal) return sculpture.paint(time, rgb);
-    } else {
+    } else if (!hidden) {
       const source = sources[state.src];
-      if (source.live || dirty) {
+      if (dirty || (source.live && dt * state.speed)) {
         source.draw(layer, time);
         source.read(layer);
       }
@@ -145,14 +150,20 @@ function frame(dt) {
 }
 
 function running() {
-  return (challenge ? !challenge.done : playing) && !document.hidden && !$('help').open;
+  return (challenge ? !challenge.done : playing) && !document.hidden && !$('help').open && !$('maker').open;
 }
 function schedule() {
   if (pending) return;
   pending = true;
   requestAnimationFrame((now) => {
     pending = false;
-    const on = running();
+    const on = running() && (motion || state.speed > 0);
+    // A 120 Hz display can otherwise submit two full renders per 60 Hz
+    // interval. Always handle input immediately, even between rendered frames.
+    if (compact && on && !dirty && last !== null && now - last < 10) {
+      schedule();
+      return;
+    }
     const dt = on && last !== null ? Math.min(0.08, (now - last) / 1000) : 0;
     last = on ? now : null;
     if (dirty || on) frame(dt);
@@ -284,7 +295,7 @@ function select(id) {
   stopped = false;
   if (id === 'media' && state.speed > 0) state.speed = Math.max(25, state.speed);
   time = 0;
-  sculpture.select(id);
+  sculpture.select(id, compact);
   const model = !!sculpture.points;
   screen.classList.toggle('orbit', model);
   screen.classList.toggle('drawing', id === 'sketch');
@@ -477,8 +488,10 @@ document.querySelectorAll('[data-source]').forEach((b) => (b.onclick = () => cho
 $('create').onclick = () => {
   chooseTab(['sketch', 'media', 'text'].includes(state.src) ? state.src : tab);
   $('maker').showModal();
+  syncPlayback();
   if (tab === 'text') $('txt').select();
 };
+$('maker').addEventListener('close', syncPlayback);
 $('useFigure').onclick = () => {
   $('maker').close();
   select(tab);

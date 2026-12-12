@@ -165,12 +165,14 @@ function tesseract(add, rand) {
 }
 
 export const stride = 9;
-export function buildShape(id) {
+export function buildShape(id, spacing = 1) {
   const points = [];
+  let index = 0;
   const build = { knot: trefoil, strip: mobius, butterfly, cube: tesseract }[id];
   if (!build) return null;
   build((x, y, z, phase, light, size, tint, detail = 0, w = 0) => {
-    points.push(x, y, z, phase, light, size, tint, detail, w);
+    // Sample along every strand, keeping the same seed, colours and geometry.
+    if (index++ % spacing === 0) points.push(x, y, z, phase, light, size, tint, detail, w);
   }, randomSequence());
   return new Float32Array(points);
 }

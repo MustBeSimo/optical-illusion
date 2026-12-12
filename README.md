@@ -69,6 +69,17 @@ It aligns consecutive frames, ignores newly exposed margins and highlights
 recent mismatches. It never reads the shape mask. X-ray uses the mask directly
 and therefore works even on a frozen frame.
 
+## Performance on phones
+
+On touch screens up to 1024 CSS pixels wide, Vanishing samples one in three
+points for the knot and butterfly, and one in two for the thinner cube and
+strip. The light renderer uses up to 1.6 device pixels per CSS pixel. The dot
+field, speed gap and challenge rules stay the same. High-refresh phones can
+skip redundant display updates while rotation follows elapsed time.
+
+With matched motion and the reveal off, the app skips projecting the hidden
+figure. The animation also rests while the Create or help dialog is open.
+
 ## Development
 
 Run `node --test` with Node.js 22 or newer. No package installation is needed.

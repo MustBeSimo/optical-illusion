@@ -43,7 +43,7 @@ const vertex = `
     gl_Position = vec4(position * vec2(2.,-2.) / viewport, 0., 1.);
     gl_PointSize = max(2., diameter * ratio * (halo > 0. ? 10. : halo < 0. ? 5. : 2.6));
     stars = halo < 0. ? 1. : 0.;
-    energy = colour * (halo > 0. ? .31 : 1.);
+    energy = colour * (halo > 0. ? .31 * halo : 1.);
   }`;
 const fragment = `
   precision mediump float;
@@ -93,7 +93,7 @@ function gpu(canvas, preserveDrawingBuffer) {
   const viewport = gl.getUniformLocation(program, 'viewport');
   const ratio = gl.getUniformLocation(program, 'ratio');
   const halo = gl.getUniformLocation(program, 'halo');
-  return (data, w, h, stars) => {
+  return (data, w, h, stars, haloStep = 5) => {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
@@ -102,9 +102,9 @@ function gpu(canvas, preserveDrawingBuffer) {
     gl.uniform1f(halo, stars ? -1 : 0);
     draw(data.length / 6, 1);
     if (stars) return;
-    gl.uniform1f(halo, 1);
-    // A sparser pass for the diffuse halo limits overdraw on high-DPI screens.
-    draw(data.length / 6, 5);
+    // Keep the halo energy consistent while thinning out the diffuse pass.
+    gl.uniform1f(halo, haloStep / 5);
+    draw(data.length / 6, haloStep);
   };
 }
 
@@ -161,21 +161,26 @@ export class Sculpture {
     };
   }
 
-  select(id) {
+  select(id, compact = false) {
     this.id = id;
-    this.points = buildShape(id);
+    // Keep the thinner edges of the cube and strip more densely sampled.
+    this.spacing = compact ? (id === 'knot' || id === 'butterfly' ? 3 : 2) : 1;
+    this.points = buildShape(id, this.spacing);
     this.yaw = this.pitch = 0;
-    if (!this.points) return;
+    if (!this.points) {
+      this.xyz = this.depth = this.data = null;
+      return;
+    }
     const n = this.points.length / stride;
     this.xyz = new Float32Array(n * 3);
     this.depth = new Float32Array(160 * 160);
     this.data = new Float32Array(n * 6);
   }
 
-  resize(w, h) {
+  resize(w, h, maxRatio = 2) {
     this.width = w;
     this.height = h;
-    const ratio = min(this.isSoftware ? 1 : 2, devicePixelRatio || 1, Math.sqrt(4200000 / (w * h)));
+    const ratio = min(this.isSoftware ? 1 : maxRatio, devicePixelRatio || 1, Math.sqrt(4200000 / (w * h)));
     this.canvas.width = round(w * ratio);
     this.canvas.height = round(h * ratio);
   }
@@ -247,7 +252,9 @@ export class Sculpture {
 
   paint(t, rgb) {
     const { points: p, xyz, data, scale, midX, midY } = this;
-    const size = max(0.44, min(1.8, scale / 228));
+    // Split the missing samples' intensity between point area and brightness.
+    const gain = Math.sqrt(this.spacing);
+    const size = max(0.44, min(1.8, scale / 228)) * Math.sqrt(gain);
     const brightness = { knot: 1, strip: 0.56, cube: 0.6, butterfly: 0.67 }[this.id];
     // Coarse depth buffer. Let light through a bundle, but darken a strand
     // passing behind a different one at a crossing.
@@ -269,13 +276,14 @@ export class Sculpture {
       const dz = max(0, (depth[cell] ?? -2) - z);
       const visibility = 0.08 + 0.92 / (1 + 14 * dz * dz);
       const energy =
-        p[i + 4] * (1.23 + 1.07 * wave * wave * wave) * max(0.38, 1 + z * 0.6) * visibility * brightness;
+        p[i + 4] * (1.23 + 1.07 * wave * wave * wave) * max(0.38, 1 + z * 0.6) * visibility * brightness * gain;
       data[k] = x * scale;
       data[k + 1] = y * scale;
       for (let c = 0; c < 3; c++) data[k + 2 + c] = rgb[index + c] * energy;
       data[k + 5] = size * p[i + 5] * (1 + 0.21 * z);
     }
-    this.render(data, this.width, this.height);
+    // A step of seven avoids stripes on the reduced 360-point Möbius rings.
+    this.render(data, this.width, this.height, false, this.spacing > 1 ? 7 : 5);
   }
 
   // Silhouettes from the drawing pad, bird, type or local media use the
@@ -325,6 +333,11 @@ export class Sculpture {
     const { W, H, buf } = layer;
     const s = (scale * W) / this.width;
     buf.fill(0);
+    // Points landing on the same cell have identical footprints. Only repaint
+    // a footprint when a closer plane wins at its centre.
+    if (this.centres?.length !== buf.length) this.centres = new Uint8Array(buf.length);
+    const centres = this.centres;
+    centres.fill(0);
     const radius = Math.max(1, round(s / 90));
     for (let i = 0, j = 0; i < p.length; i += stride, j += 3) {
       if (p[i + 7] === -1) continue;
@@ -332,6 +345,9 @@ export class Sculpture {
         y = round(H / 2 + (xyz[j + 1] - midY) * s);
       if (x < radius || x >= W - radius || y < radius || y >= H - radius) continue;
       const plane = min(4, max(1, Math.floor(3 + xyz[j + 2] * 3.2)));
+      const centre = y * W + x;
+      if (centres[centre] >= plane) continue;
+      centres[centre] = plane;
       for (let dy = -radius; dy <= radius; dy++) {
         const k = (y + dy) * W + x;
         for (let a = k - radius; a <= k + radius; a++) buf[a] = max(buf[a], plane);
