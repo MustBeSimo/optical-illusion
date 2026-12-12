@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vanishing bird</title>
+<meta name="claude:search" content="An interactive motion-defined-form optical illusion: a flying bird, your own text, a drawing or an uploaded video made of nothing but random noise. Inside the shape the static drifts one way and outside it drifts the other, so the figure is plain while it moves and vanishes the instant you pause. Controls set the motion, speed, grain and colours, with an x-ray reveal and frame stepping. Also known as a noise silhouette, structure-from-motion or kinetic-contrast illusion.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&display=swap" rel="stylesheet" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>Vanishing bird</h1>
+  <p>Every frame here is pure static. The shape lives only in the <em>motion</em>: inside it the noise slides one way, outside it slides the other. Pause, and it's gone.</p>
+</header>
+
+<main class="lab">
+  <section class="stage" aria-label="Illusion">
+    <div class="screen" id="screen">
+      <canvas id="view" aria-label="Animated noise with a hidden moving figure"></canvas>
+      <span class="chip" id="chip" hidden>Paused. Where did it go?</span>
+    </div>
+    <div class="transport">
+      <button id="play" class="play" aria-keyshortcuts="Space">Pause</button>
+      <button id="step" class="ghost" aria-keyshortcuts="ArrowRight" disabled>Step frame</button>
+      <label class="toggle"><input type="checkbox" id="reveal"> <span>X-ray the figure</span></label>
+      <span class="keys">Space to pause, → to step, R for x-ray</span>
+    </div>
+  </section>
+
+  <aside class="panel" aria-label="Controls">
+    <fieldset>
+      <legend>Hidden figure</legend>
+      <div class="seg" role="radiogroup">
+        <label><input type="radio" name="src" value="bird" checked><span>Bird</span></label>
+        <label><input type="radio" name="src" value="text"><span>Text</span></label>
+        <label><input type="radio" name="src" value="sketch"><span>Draw</span></label>
+        <label><input type="radio" name="src" value="media"><span>Upload</span></label>
+      </div>
+
+      <div class="opt" data-for="text" hidden>
+        <label for="txt">Your words</label>
+        <input id="txt" type="text" maxlength="40" value="HELLO" autocomplete="off">
+      </div>
+
+      <div class="opt" data-for="sketch" hidden>
+        <p class="note">Paint on the screen. Try it while paused: your strokes stay invisible until you press play.</p>
+        <label for="brush">Brush <output id="brushOut">5%</output></label>
+        <input id="brush" type="range" min="2" max="15" value="5">
+        <button id="wipe" class="ghost">Clear drawing</button>
+      </div>
+
+      <div class="opt" data-for="media" hidden>
+        <label class="file">
+          <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
+          <span>Choose an image or video</span>
+        </label>
+        <p class="note" id="fileNote">A video with a clear figure works best, like someone dancing on a plain wall.</p>
+        <label for="thr">Threshold <output id="thrOut">110</output></label>
+        <input id="thr" type="range" min="10" max="245" value="110">
+        <div class="row">
+          <label class="toggle"><input type="checkbox" id="inv"> <span>Invert</span></label>
+          <label class="toggle"><input type="checkbox" id="sound" disabled> <span>Sound</span></label>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Motion</legend>
+      <div class="seg" role="radiogroup">
+        <label><input type="radio" name="motion" value="opposite" checked><span>Opposite</span></label>
+        <label><input type="radio" name="motion" value="still"><span>Still ground</span></label>
+        <label><input type="radio" name="motion" value="twinkle"><span>Twinkle</span></label>
+      </div>
+      <div class="seg two" role="radiogroup" id="axisSeg">
+        <label><input type="radio" name="axis" value="v" checked><span>↕ Vertical</span></label>
+        <label><input type="radio" name="axis" value="h"><span>↔ Horizontal</span></label>
+      </div>
+      <label for="speed">Speed <output id="speedOut">40</output></label>
+      <input id="speed" type="range" min="4" max="140" value="40">
+    </fieldset>
+
+    <fieldset>
+      <legend>Grain</legend>
+      <label for="cell">Grain size <output id="cellOut">3 px</output></label>
+      <input id="cell" type="range" min="1" max="10" value="3">
+      <div class="seg two" role="radiogroup">
+        <label><input type="radio" name="grain" value="binary" checked><span>Salt &amp; pepper</span></label>
+        <label><input type="radio" name="grain" value="grey"><span>Grey static</span></label>
+      </div>
+      <div class="swatches" role="radiogroup" aria-label="Colours" id="pals"></div>
+    </fieldset>
+  </aside>
+</main>
+
+<section class="how">
+  <h2>Your brain can track motion even when there's nothing to see</h2>
+  <ol class="steps">
+    <li><b>Same texture everywhere.</b> The figure and the ground are filled with identical random noise, so any single frame shows no edge, no outline and no difference in brightness.</li>
+    <li><b>Different motion.</b> Each frame, the figure's noise shifts one way and the ground's shifts the other. Your visual system groups the dots that move together.</li>
+    <li><b>The edge exists only in time.</b> The outline is where two motions meet. Freeze time and that boundary has no information left in it, so the figure disappears.</li>
+  </ol>
+  <p class="note">Psychologists call this motion-defined form, or kinetic contrast. It's the reason a camouflaged animal vanishes the moment it stops moving.</p>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
