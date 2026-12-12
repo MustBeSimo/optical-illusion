@@ -226,9 +226,28 @@ body.testing #screen { mask-image: linear-gradient(transparent, black 10%, black
   #dock #play { width: 36px; min-height: 36px }
   #dock .modes button { padding-inline: 5px }
 }
-#hint { margin-top: 8px; gap: 8px }
-#sync, #show { min-height: 36px; padding-inline: 13px; margin-left: 6px; font-size: 13px; color: var(--ink) }
-#sync[aria-pressed=true], #show[aria-pressed=true] { color: #92f6ff; border-color: #92f6ff66 }
+#hint { margin-top: 12px; gap: 8px }
+#sync { min-height: 42px; padding-inline: 14px; margin-inline: 6px 3px; font-size: 14px; color: var(--ink) }
+#sync[aria-pressed=true] { color: #92f6ff; border-color: #92f6ff66 }
+#show {
+  width: 142px;
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  color: #0c1020;
+  background: linear-gradient(110deg, #79ffed, #a7dcff 48%, #d7b6ff);
+  border-color: #ffffff8a;
+  box-shadow: -5px 2px 22px #47dfff25, 6px 2px 22px #bf78ff24;
+}
+#show svg { width: 23px; height: 23px; stroke-width: 2 }
+#show:hover { filter: brightness(1.10) }
+#show:focus-visible { outline: 3px solid white; outline-offset: 4px }
+#show[aria-pressed=true] { color: #c8faff; background: #173041; border-color: #92f6ff88; box-shadow: none }
+@media(max-width: 360px) {
+  #show { width: 126px }
+  #sync { margin-left: 0; padding-inline: 12px }
+}
 #dock #stop { width: auto; padding-inline: 8px; gap: 4px }
 #stop svg { width: 20px; height: 20px }
 #stop:disabled { opacity: .5 }
