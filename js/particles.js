@@ -38,23 +38,31 @@ const vertex = `
   uniform float ratio;
   uniform float halo;
   varying vec3 energy;
+  varying float stars;
   void main(){
     gl_Position = vec4(position * vec2(2.,-2.) / viewport, 0., 1.);
-    gl_PointSize = max(2., diameter * ratio * (halo > 0. ? 10. : 2.6));
+    gl_PointSize = max(2., diameter * ratio * (halo > 0. ? 10. : halo < 0. ? 5. : 2.6));
+    stars = halo < 0. ? 1. : 0.;
     energy = colour * (halo > 0. ? .31 : 1.);
   }`;
 const fragment = `
   precision mediump float;
   varying vec3 energy;
+  varying float stars;
   void main(){
     vec2 offset = gl_PointCoord - .5;
     float d = dot(offset, offset);
     if(d > .25) discard;
-    gl_FragColor = vec4(energy * exp(-23. * d), 1.);
+    gl_FragColor = vec4(energy * (stars > 0. ? exp(-70. * d) + .10*exp(-16.*d) : exp(-23.*d)), 1.);
   }`;
 
-function gpu(canvas) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false });
+function gpu(canvas, preserveDrawingBuffer) {
+  const gl = canvas.getContext('webgl', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    preserveDrawingBuffer,
+  });
   if (!gl) return null;
   const program = gl.createProgram();
   for (const [type, source] of [
@@ -85,14 +93,15 @@ function gpu(canvas) {
   const viewport = gl.getUniformLocation(program, 'viewport');
   const ratio = gl.getUniformLocation(program, 'ratio');
   const halo = gl.getUniformLocation(program, 'halo');
-  return (data, w, h) => {
+  return (data, w, h, stars) => {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
     gl.uniform2f(viewport, w, h);
     gl.uniform1f(ratio, canvas.width / w);
-    gl.uniform1f(halo, 0);
+    gl.uniform1f(halo, stars ? -1 : 0);
     draw(data.length / 6, 1);
+    if (stars) return;
     gl.uniform1f(halo, 1);
     // A sparser pass for the diffuse halo limits overdraw on high-DPI screens.
     draw(data.length / 6, 5);
@@ -131,20 +140,25 @@ function software(canvas) {
 }
 
 export class Sculpture {
-  constructor(canvas) {
+  constructor(canvas, preserve = false) {
+    this.preserve = preserve;
     this.canvas = canvas;
     this.init();
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
     canvas.addEventListener('webglcontextrestored', () => {
       this.init();
-      this.render(this.data, this.width, this.height);
+      if (this.lastFrame) this.render(...this.lastFrame);
     });
   }
 
   init() {
-    this.render = gpu(this.canvas);
-    this.isSoftware = !this.render;
-    if (!this.render) this.render = software(this.canvas);
+    const draw = gpu(this.canvas, this.preserve);
+    this.isSoftware = !draw;
+    const paint = draw || software(this.canvas);
+    this.render = (...args) => {
+      this.lastFrame = args;
+      paint(...args);
+    };
   }
 
   select(id) {

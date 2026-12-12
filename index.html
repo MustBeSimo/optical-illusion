@@ -19,6 +19,7 @@
   <symbol id="right" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
   <symbol id="pauseIcon" viewBox="0 0 24 24"><path stroke-width="4.5" d="M8 6v12m8 0V6"/></symbol>
   <symbol id="playIcon" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5v15l12-7.5Z"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="stepIcon" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM19 5v14"/></symbol>
   <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M4 15v5h5"/></symbol>
   <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
@@ -64,7 +65,10 @@
   <section id="caption" aria-label="Current figure">
     <div id="pagination" aria-label="Choose a figure"></div>
     <h1 id="title" aria-live="polite">Trefoil Knot</h1>
-    <div id="hint"><svg><use href="#drag"/></svg><span>Drag to rotate</span></div>
+    <div id="hint"><svg><use href="#drag"/></svg><span>Drag to rotate</span>
+      <button class="pill" id="sync" aria-pressed="false">Match speeds</button>
+      <button class="pill" id="show" aria-pressed="false" aria-keyshortcuts="R"><svg><use href="#eye"/></svg><span>Reveal</span></button>
+    </div>
     <div id="experiment" hidden>
       <div id="speeds">
         <label for="gap">Speed gap <output id="gapOut"></output></label>
@@ -89,10 +93,11 @@
   </section>
   <div id="dock" role="group" aria-label="Playback and display">
     <button id="play" aria-label="Pause" aria-keyshortcuts="Space"><svg><use href="#pauseIcon"/></svg></button>
+    <button id="stop" aria-label="Stop" aria-keyshortcuts="S" title="Stop and restart from the beginning on next play (S)"><svg viewBox="0 0 24 24"><rect fill="currentColor" stroke="none" x="5" y="5" width="14" height="14" rx="2.5"/></svg><span>Stop</span></button>
     <button id="step" aria-label="Step frame" title="Step frame (→)" aria-keyshortcuts="ArrowRight" hidden><svg><use href="#stepIcon"/></svg></button>
     <div class="divider"></div>
     <div class="modes">
-      <button id="glow" aria-pressed="true" title="Show the shape in colour"><svg><use href="#spark"/></svg>Glow</button>
+      <button id="glow" aria-pressed="true" title="Hide the shape in moving light"><svg><use href="#spark"/></svg>Glow</button>
       <button id="motion" aria-pressed="false" title="Hide the shape in moving dots"><svg><use href="#dots"/></svg>Motion</button>
     </div>
     <div class="divider"></div>
@@ -127,17 +132,18 @@
     <input id="cell" type="range" min="1" max="10" value="2">
     <label class="check"><input type="checkbox" id="reveal">X-ray the figure (R)</label>
   </div>
-  <p id="adjustHint">Switch to Motion to explore relative speed.</p>
+  <p id="adjustHint">Drag to rotate. Stop the stars to make the shape disappear.</p>
 </section>
 
 <dialog id="help">
   <button class="close" aria-label="Close"><svg><use href="#close"/></svg></button>
   <h2>How it works</h2>
-  <p><strong>Glow</strong> shows the shape in light. Drag the sculpture to turn it. Use the side arrows to change figures.</p>
+  <p><strong>Glow</strong> hides the shape in light. Stars inside the shape travel against the rest. Stop them and the outline disappears. Choose <strong>Reveal</strong> to see the sculpture.</p>
+  <p><strong>Pause</strong> freezes the frame so you can resume or step through it. <strong>Stop</strong> freezes the dots, turns off reveals and starts from the beginning next time you play.</p>
   <p><strong>Motion</strong> hides the shape in dots. The dots inside it drift at a different speed from the background. In depth mode the nearest parts move fastest relative to the background.</p>
-  <p>Try <strong>Match speeds</strong>. Both sets of dots now travel together, so the outline disappears even while they move. Restore the gap and pause to see how little a single frame tells you.</p>
+  <p>Try <strong>Match speeds</strong> in either mode. Both sets of dots travel together, so the outline disappears while they move.</p>
   <p>Choose <strong>Detect</strong> in Motion. It compares successive frames after following the background dots. Cyan marks where the pixels changed.</p>
-  <p class="shortcuts">Space to play or pause · → to step when paused<br>D for detector · R for X-ray · F for full screen</p>
+  <p class="shortcuts">Space to play or pause · S to stop · → to step when paused<br>D for detector · R to reveal · F for full screen</p>
   <button id="tryMotion" class="primary">Try Motion</button>
 </dialog>
 <dialog id="maker">

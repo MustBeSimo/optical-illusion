@@ -8,11 +8,14 @@ or runtime dependencies.
 
 ## Try it
 
-From this directory, run `python3 -m http.server 8000 --bind 127.0.0.1` and
+[Open Vanishing on GitHub Pages](https://mustbesimo.github.io/optical-illusion/).
+
+For a local copy, run `python3 -m http.server 8000 --bind 127.0.0.1` and
 open [localhost:8000](http://127.0.0.1:8000). The source uses ES modules,
 so it needs a static server.
 
-1. In **Glow**, drag the trefoil to follow one strand through the knot.
+1. In **Glow**, look for a knot in the moving stars. Try **Stop** to freeze
+   the field. Press play to restart, or **Reveal** to light up the hidden shape.
    Browse the butterfly, hypercube, Möbius strip and hummingbird with the arrows.
 2. Select **Motion**. The shape is now made of the same random dots as the
    background. Pause to see how little information a single frame contains.
@@ -31,21 +34,24 @@ you can also change dot motion, direction, texture and size or switch on X-ray.
 
 | Key | Action |
 | --- | --- |
-| Space | Play or pause |
+| Space | Pause or resume from this frame |
+| S | Stop and prepare to restart on the next play |
 | ← / → | Browse figures while playing or answer a challenge |
 | → while paused | Advance the simulation by 1/30 second |
 | D | Toggle the motion detector |
-| R | Toggle X-ray |
+| R | Toggle Reveal in Glow or X-ray in Motion |
 | F | Toggle full screen or hide the header on unsupported browsers |
 
 ## How the illusion works
 
-The four dimensional coordinates of the hypercube rotate before projection
-into 3D. The other sculptures use 3D surfaces. Glow draws the resulting
-particles with WebGL or a Canvas 2D fallback. Motion uses the same projection
-to build a depth mask. The bird and custom silhouettes occupy a single plane.
+The four-dimensional coordinates of the hypercube rotate before projection
+into 3D. The other sculptures use 3D surfaces. Both modes project
+them into a depth mask. Glow uses this mask to choose the drift of a field of
+stars. Every layer uses the same distribution of sizes and intensities.
+Colour follows screen position. Only Reveal lights up the sculpture itself.
+Glow uses WebGL with a Canvas 2D fallback. The bird and custom silhouettes occupy a single plane.
 
-Every plane samples independent random grain with the same colour distribution.
+In Motion, each plane samples independent random grain with the same colour distribution.
 At the default speed gap of 80 dots per second, the background advances by 40
 and the nearest plane retreats by 40. Depth parallax gives the four planes
 55%, 70%, 85% and 100% of the selected gap. Set figure speed to zero to study
@@ -71,7 +77,7 @@ stepping, shape projection and the adaptive challenge.
 | --- | --- |
 | `js/shapes.js`, `js/particles.js` | Geometry, projection, light rendering and depth masks |
 | `js/masks.js` | Bird, text, drawing and local media |
-| `js/noise.js`, `js/detector.js` | Dot motion and frame comparison |
+| `js/glow.js`, `js/noise.js`, `js/detector.js` | Dot motion and frame comparison |
 | `js/challenge.js` | Circle placement, difficulty and scoring |
 | `js/main.js` | Playback, interaction and validated settings |
 

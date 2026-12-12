@@ -1,3 +1,4 @@
+import { Glow } from './glow.js';
 import { Field, grainPalette } from './noise.js';
 import { MaskLayer, sources } from './masks.js';
 import { figures } from './shapes.js';
@@ -59,6 +60,9 @@ function restore() {
 }
 const state = restore();
 const detector = new Detector();
+const glow = new Glow();
+let stopped = false;
+let matched = false;
 const save = () => {
   try {
     localStorage.setItem(key, JSON.stringify(state));
@@ -88,11 +92,15 @@ function fit() {
   const w = screen.clientWidth,
     h = screen.clientHeight;
   if (!w || !h) return;
-  if (w !== sculpture.width || h !== sculpture.height) sculpture.resize(w, h);
+  if (w !== sculpture.width || h !== sculpture.height) {
+    sculpture.resize(w, h);
+    glow.resize(w, h);
+  }
   // Custom masks need only enough pixels to seed the light renderer.
   const cell = challenge ? 2 : motion ? state.cell : Math.max(1, Math.sqrt((w * h) / 420000));
-  const W = Math.max(32, Math.round(w / cell)),
-    H = Math.max(24, Math.round(h / cell));
+  const stars = !motion && !reveal;
+  const W = stars ? glow.W : Math.max(32, Math.round(w / cell)),
+    H = stars ? glow.H : Math.max(24, Math.round(h / cell));
   if (W !== layer.W || H !== layer.H) layer.resize(W, H);
   if (motion && (W !== field.W || H !== field.H)) {
     view.width = W;
@@ -115,17 +123,18 @@ function frame(dt) {
     if (sculpture.points) {
       if (dirty || dt * state.speed) {
         sculpture.project(time);
-        if (motion) sculpture.mask(layer);
+        if (motion || !reveal) sculpture.mask(layer);
       }
-      if (!motion) return sculpture.paint(time, rgb);
+      if (!motion && reveal) return sculpture.paint(time, rgb);
     } else {
       const source = sources[state.src];
       if (source.live || dirty) {
         source.draw(layer, time);
         source.read(layer);
       }
-      if (!motion) return sculpture.paintMask(layer, time, rgb);
+      if (!motion && reveal) return sculpture.paintMask(layer, time, rgb);
     }
+    if (!motion) return glow.draw(sculpture, layer, time, rgb, matched);
     mask = layer.buf;
   }
   const gap = challenge ? challenge.gap : state.gap;
@@ -168,6 +177,16 @@ function syncPlayback() {
   if (running()) schedule();
 }
 function setPlaying(on) {
+  if (on && stopped) {
+    time = 0;
+    field.x.fill(0);
+    field.y.fill(0);
+    field.clock = field.angle = 0;
+    const video = sources.media.el;
+    if (state.src === 'media' && video?.tagName === 'VIDEO') video.currentTime = 0;
+    stopped = false;
+    invalidate();
+  }
   playing = on;
   const label = on ? 'Pause' : 'Play';
   $('play').setAttribute('aria-label', label);
@@ -180,6 +199,8 @@ function setPlaying(on) {
 }
 function step() {
   if (playing) return;
+  stopped = false;
+  updateControls();
   const v = sources.media.el;
   if (state.src === 'media' && v?.tagName === 'VIDEO') v.currentTime += 1 / 30;
   frame(1 / 30);
@@ -217,6 +238,12 @@ function updateControls() {
   }
   for (const k of ['flow', 'axis', 'grain']) $(k).value = state[k];
   $('axis').disabled = ['twinkle', 'orbit'].includes(state.flow);
+  $('stop').disabled = stopped && !reveal && !detect;
+  $('stop').setAttribute('aria-label', stopped && $('stop').disabled ? 'Stopped' : 'Stop');
+  $('sync').setAttribute('aria-pressed', matched);
+  $('sync').textContent = matched ? 'Restore gap' : 'Match speeds';
+  $('show').setAttribute('aria-pressed', reveal);
+  $('show').querySelector('span').textContent = reveal ? 'Hide' : 'Reveal';
   $('detect').setAttribute('aria-pressed', detect);
   $('noiseOptions').hidden = !motion;
   $('adjustHint').hidden = motion;
@@ -236,6 +263,8 @@ function updateControls() {
     else if (!state.gap) $('title').textContent = 'Speeds matched';
     else $('title').textContent = playing ? 'Pause to hide it' : 'Still see it?';
   }
+  if (!motion && matched && !reveal) $('title').textContent = 'Speeds matched';
+  if (stopped && !reveal && !detect) $('title').textContent = 'Stopped';
 }
 
 function setMode(on) {
@@ -252,6 +281,7 @@ function setMode(on) {
 
 function select(id) {
   state.src = id;
+  stopped = false;
   if (id === 'media' && state.speed > 0) state.speed = Math.max(25, state.speed);
   time = 0;
   sculpture.select(id);
@@ -264,7 +294,7 @@ function select(id) {
     ? 'Drag to rotate'
     : id === 'sketch'
       ? 'Draw on the stage'
-      : 'Try Motion to hide the figure';
+      : 'Watch the stars';
   for (const b of $('pagination').children) b.setAttribute('aria-current', b.dataset.id === id);
   syncPlayback();
   updateControls();
@@ -301,6 +331,27 @@ $('play').onclick = () => {
   updateControls();
 };
 $('step').onclick = step;
+$('stop').onclick = () => {
+  // Keep the last image intact. Rewind on Play so Stop itself never
+  // substitutes a different star pattern for the frame the viewer saw.
+  stopped = true;
+  setPlaying(false);
+  const overlay = reveal || detect;
+  reveal = detect = false;
+  updateControls();
+  if (overlay) fit();
+};
+$('sync').onclick = () => {
+  matched = !matched;
+  reveal = false;
+  updateControls();
+  fit();
+};
+$('show').onclick = () => {
+  reveal = !reveal;
+  updateControls();
+  fit();
+};
 $('match').onclick = () => {
   if (state.gap) {
     previousGap = state.gap;
@@ -348,7 +399,7 @@ for (const k of [...Object.keys(outputs), 'flow', 'axis', 'grain']) {
 $('reset').onclick = () => {
   for (const k of ['speed', 'flow', 'gap', 'grain', 'axis', 'cell']) state[k] = defaults[k];
   sculpture.pitch = sculpture.yaw = time = 0;
-  reveal = detect = false;
+  matched = reveal = detect = false;
   setPalette(defaults.pal);
   syncPlayback();
   updateControls();
@@ -431,7 +482,9 @@ $('create').onclick = () => {
 $('useFigure').onclick = () => {
   $('maker').close();
   select(tab);
+  matched = false;
   setMode(false);
+  if (tab === 'sketch' || !playing) $('show').click();
   save();
 };
 $('txt').value = sources.text.value = state.text;
@@ -576,10 +629,8 @@ addEventListener('keydown', (e) => {
     if (!motion) setMode(true);
     $('detect').click();
   }
-  if (e.key.toLowerCase() === 'r') {
-    if (!motion) setMode(true);
-    $('reveal').click();
-  }
+  if (e.key.toLowerCase() === 'r') $(motion ? 'reveal' : 'show').click();
+  if (e.key.toLowerCase() === 's') $('stop').click();
   if (e.key.toLowerCase() === 'f') $('full').click();
   if (e.key === 'Escape' && !document.fullscreenElement) focusMode(false);
 });
