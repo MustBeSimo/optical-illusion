@@ -1,5 +1,6 @@
 {
   "name": "vanishing",
+  "author": "Simone Leonelli",
   "private": true,
   "type": "module",
   "scripts": {

@@ -6,9 +6,10 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#06070b">
-<title>Vanishing — Optical illusions in motion</title>
+<title>Vanishing by Simone Leonelli — Optical illusions in motion</title>
+<meta name="author" content="Simone Leonelli">
 <meta name="description" content="Rotate glowing particle sculptures, hide them in moving dots and test how small a difference in speed you can see.">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -46,7 +47,8 @@
         <ellipse cx="22" cy="22" rx="19" ry="8" transform="rotate(60 22 22)"/>
         <ellipse cx="22" cy="22" rx="19" ry="8" transform="rotate(90 22 22)"/>
       </g>
-    </svg>Vanishing
+    </svg>
+    <span>Vanishing <small>by Simone Leonelli</small></span>
   </div>
   <nav aria-label="Tools">
     <button id="about" aria-label="How it works"><svg><use href="#info"/></svg><span>How it works</span></button>
@@ -138,6 +140,7 @@
 <dialog id="help">
   <button class="close" aria-label="Close"><svg><use href="#close"/></svg></button>
   <h2>How it works</h2>
+  <p>Vanishing is an interactive experiment in motion perception by <strong>Simone Leonelli</strong>.</p>
   <p><strong>Glow</strong> hides the shape in light. Stars inside the shape travel against the rest. Stop them and the outline disappears. Choose <strong>Reveal</strong> to see the sculpture.</p>
   <p><strong>Pause</strong> freezes the frame so you can resume or step through it. <strong>Stop</strong> freezes the dots, turns off reveals and starts from the beginning next time you play.</p>
   <p><strong>Motion</strong> hides the shape in dots. The dots inside it drift at a different speed from the background. In depth mode the nearest parts move fastest relative to the background.</p>

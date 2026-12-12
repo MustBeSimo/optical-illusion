@@ -1,5 +1,7 @@
 # Vanishing
 
+By **Simone Leonelli** ([@MustBeSimo](https://github.com/MustBeSimo))
+
 **Can you make a shape disappear while every dot keeps moving?**
 
 Vanishing turns the original flying bird illusion into a set of interactive
