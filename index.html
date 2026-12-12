@@ -2,112 +2,175 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vanishing bird</title>
-<meta name="claude:search" content="An interactive motion-defined-form optical illusion: a flying bird, your own text, a drawing or an uploaded video made of nothing but random noise. Inside the shape the static drifts one way and outside it drifts the other, so the figure is plain while it moves and vanishes the instant you pause. Controls set the motion, speed, grain and colours, with an x-ray reveal and frame stepping. Also known as a noise silhouette, structure-from-motion or kinetic-contrast illusion.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&display=swap" rel="stylesheet" crossorigin="anonymous" referrerpolicy="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06070b">
+<title>Vanishing — Optical illusions in motion</title>
+<meta name="description" content="Rotate glowing particle sculptures, hide them in moving dots and test how small a difference in speed you can see.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-<header class="top">
-  <h1>Vanishing bird</h1>
-  <p>Every frame here is pure static. The shape lives only in the <em>motion</em>: inside it the noise slides one way, outside it slides the other. Pause, and it's gone.</p>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.7v.2"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+  <symbol id="pauseIcon" viewBox="0 0 24 24"><path stroke-width="4.5" d="M8 6v12m8 0V6"/></symbol>
+  <symbol id="playIcon" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5v15l12-7.5Z"/></symbol>
+  <symbol id="stepIcon" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM19 5v14"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M4 15v5h5"/></symbol>
+  <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M10 3c1 7 2 8 8 10-6 1-7 3-8 9-1-6-2-8-8-9 6-2 7-3 8-10ZM19 2v6m-3-3h6"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><path stroke-width="3" d="M5 5h.1M12 5h.1M19 5h.1M5 12h.1M12 12h.1M19 12h.1M5 19h.1M12 19h.1M19 19h.1"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+  <symbol id="drag" viewBox="0 0 24 24"><path d="M2 12h20m-4-4 4 4-4 4M6 8l-4 4 4 4M12 2v20m-4-4 4 4 4-4M8 6l4-4 4 4"/></symbol>
+  <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></symbol>
+</svg>
+<canvas id="dust" aria-hidden="true"></canvas>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <defs><linearGradient id="prism" x1="0" y1="0" x2="1" y2=".8">
+        <stop stop-color="#59fff1"/><stop offset=".38" stop-color="#609bff"/>
+        <stop offset=".66" stop-color="#c279ff"/><stop offset="1" stop-color="#ff8794"/>
+      </linearGradient></defs>
+      <g stroke="url(#prism)" stroke-width="1.85">
+        <ellipse cx="22" cy="22" rx="19" ry="8" transform="rotate(-60 22 22)"/>
+        <ellipse cx="22" cy="22" rx="19" ry="8" transform="rotate(-30 22 22)"/>
+        <ellipse cx="22" cy="22" rx="19" ry="8"/>
+        <ellipse cx="22" cy="22" rx="19" ry="8" transform="rotate(30 22 22)"/>
+        <ellipse cx="22" cy="22" rx="19" ry="8" transform="rotate(60 22 22)"/>
+        <ellipse cx="22" cy="22" rx="19" ry="8" transform="rotate(90 22 22)"/>
+      </g>
+    </svg>Vanishing
+  </div>
+  <nav aria-label="Tools">
+    <button id="about" aria-label="How it works"><svg><use href="#info"/></svg><span>How it works</span></button>
+    <button id="create" class="pill"><svg><use href="#plus"/></svg>Create</button>
+  </nav>
 </header>
-
-<main class="lab">
-  <section class="stage" aria-label="Illusion">
-    <div class="screen" id="screen">
-      <canvas id="view" aria-label="Animated noise with a hidden moving figure"></canvas>
-      <span class="chip" id="chip" hidden>Paused. Where did it go?</span>
+<main>
+  <div id="stage">
+    <div id="screen">
+      <canvas id="art" aria-label="Glowing particle sculpture"></canvas>
+      <canvas id="view" hidden aria-label="Motion-defined figure"></canvas>
     </div>
-    <div class="transport">
-      <button id="play" class="play" aria-keyshortcuts="Space">Pause</button>
-      <button id="step" class="ghost" aria-keyshortcuts="ArrowRight" disabled>Step frame</button>
-      <label class="toggle"><input type="checkbox" id="reveal"> <span>X-ray the figure</span></label>
-      <span class="keys">Space to pause, → to step, R for x-ray</span>
+    <button id="prev" class="arrow" aria-label="Previous figure"><svg><use href="#left"/></svg></button>
+    <button id="next" class="arrow" aria-label="Next figure"><svg><use href="#right"/></svg></button>
+  </div>
+  <section id="caption" aria-label="Current figure">
+    <div id="pagination" aria-label="Choose a figure"></div>
+    <h1 id="title" aria-live="polite">Trefoil Knot</h1>
+    <div id="hint"><svg><use href="#drag"/></svg><span>Drag to rotate</span></div>
+    <div id="experiment" hidden>
+      <div id="speeds">
+        <label for="gap">Speed gap <output id="gapOut"></output></label>
+        <input id="gap" type="range" min="0" max="160" value="80" aria-label="Relative speed in dots per second">
+        <button id="match" class="pill">Match speeds</button>
+      </div>
+      <div class="row">
+        <button id="detect" class="pill" aria-pressed="false" aria-keyshortcuts="D" title="Track changes between frames (D)"><svg><use href="#pulse"/></svg>Detect</button>
+        <button id="challenge" class="pill"><svg><use href="#target"/></svg>Test yourself</button>
+      </div>
     </div>
   </section>
-
-  <aside class="panel" aria-label="Controls">
-    <fieldset>
-      <legend>Hidden figure</legend>
-      <div class="seg" role="radiogroup">
-        <label><input type="radio" name="src" value="bird" checked><span>Bird</span></label>
-        <label><input type="radio" name="src" value="text"><span>Text</span></label>
-        <label><input type="radio" name="src" value="sketch"><span>Draw</span></label>
-        <label><input type="radio" name="src" value="media"><span>Upload</span></label>
-      </div>
-
-      <div class="opt" data-for="text" hidden>
-        <label for="txt">Your words</label>
-        <input id="txt" type="text" maxlength="40" value="HELLO" autocomplete="off">
-      </div>
-
-      <div class="opt" data-for="sketch" hidden>
-        <p class="note">Paint on the screen. Try it while paused: your strokes stay invisible until you press play.</p>
-        <label for="brush">Brush <output id="brushOut">5%</output></label>
-        <input id="brush" type="range" min="2" max="15" value="5">
-        <button id="wipe" class="ghost">Clear drawing</button>
-      </div>
-
-      <div class="opt" data-for="media" hidden>
-        <label class="file">
-          <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
-          <span>Choose an image or video</span>
-        </label>
-        <p class="note" id="fileNote">A video with a clear figure works best, like someone dancing on a plain wall.</p>
-        <label for="thr">Threshold <output id="thrOut">110</output></label>
-        <input id="thr" type="range" min="10" max="245" value="110">
-        <div class="row">
-          <label class="toggle"><input type="checkbox" id="inv"> <span>Invert</span></label>
-          <label class="toggle"><input type="checkbox" id="sound" disabled> <span>Sound</span></label>
-        </div>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Motion</legend>
-      <div class="seg" role="radiogroup">
-        <label><input type="radio" name="motion" value="opposite" checked><span>Opposite</span></label>
-        <label><input type="radio" name="motion" value="still"><span>Still ground</span></label>
-        <label><input type="radio" name="motion" value="twinkle"><span>Twinkle</span></label>
-      </div>
-      <div class="seg two" role="radiogroup" id="axisSeg">
-        <label><input type="radio" name="axis" value="v" checked><span>↕ Vertical</span></label>
-        <label><input type="radio" name="axis" value="h"><span>↔ Horizontal</span></label>
-      </div>
-      <label for="speed">Speed <output id="speedOut">40</output></label>
-      <input id="speed" type="range" min="4" max="140" value="40">
-    </fieldset>
-
-    <fieldset>
-      <legend>Grain</legend>
-      <label for="cell">Grain size <output id="cellOut">3 px</output></label>
-      <input id="cell" type="range" min="1" max="10" value="3">
-      <div class="seg two" role="radiogroup">
-        <label><input type="radio" name="grain" value="binary" checked><span>Salt &amp; pepper</span></label>
-        <label><input type="radio" name="grain" value="grey"><span>Grey static</span></label>
-      </div>
-      <div class="swatches" role="radiogroup" aria-label="Colours" id="pals"></div>
-    </fieldset>
-  </aside>
+  <section id="trial" aria-label="Motion challenge" hidden>
+    <span id="round"></span>
+    <h1 id="question" aria-live="polite"></h1>
+    <div class="row">
+      <button id="chooseLeft" class="pill"><svg><use href="#left"/></svg>Left</button>
+      <button id="chooseRight" class="pill">Right<svg><use href="#right"/></svg></button>
+      <button id="retry" class="pill" hidden>Try again</button>
+      <button id="finish">Exit test</button>
+    </div>
+  </section>
+  <div id="dock" role="group" aria-label="Playback and display">
+    <button id="play" aria-label="Pause" aria-keyshortcuts="Space"><svg><use href="#pauseIcon"/></svg></button>
+    <button id="step" aria-label="Step frame" title="Step frame (→)" aria-keyshortcuts="ArrowRight" hidden><svg><use href="#stepIcon"/></svg></button>
+    <div class="divider"></div>
+    <div class="modes">
+      <button id="glow" aria-pressed="true" title="Show the shape in colour"><svg><use href="#spark"/></svg>Glow</button>
+      <button id="motion" aria-pressed="false" title="Hide the shape in moving dots"><svg><use href="#dots"/></svg>Motion</button>
+    </div>
+    <div class="divider"></div>
+    <button id="colour" aria-label="Colour palette" title="Colour palette" popovertarget="colours"><span></span></button>
+    <button id="adjust" aria-label="Adjust" title="Adjust" popovertarget="settings"><svg><use href="#sliders"/></svg></button>
+    <button id="full" aria-label="Full screen" title="Full screen (F)"><svg><use href="#expand"/></svg></button>
+  </div>
 </main>
 
-<section class="how">
-  <h2>Your brain can track motion even when there's nothing to see</h2>
-  <ol class="steps">
-    <li><b>Same texture everywhere.</b> The figure and the ground are filled with identical random noise, so any single frame shows no edge, no outline and no difference in brightness.</li>
-    <li><b>Different motion.</b> Each frame, the figure's noise shifts one way and the ground's shifts the other. Your visual system groups the dots that move together.</li>
-    <li><b>The edge exists only in time.</b> The outline is where two motions meet. Freeze time and that boundary has no information left in it, so the figure disappears.</li>
-  </ol>
-  <p class="note">Psychologists call this motion-defined form, or kinetic contrast. It's the reason a camouflaged animal vanishes the moment it stops moving.</p>
+<section id="colours" popover>
+  <h2>Colour</h2>
+  <div id="pals" role="group" aria-label="Palettes"></div>
+</section>
+<section id="settings" popover>
+  <div class="row"><h2>Adjust</h2><button id="reset">Reset</button></div>
+  <label for="speed">Figure speed <output id="speedOut"></output></label>
+  <input id="speed" type="range" min="0" max="200" step="5" value="100">
+  <div id="noiseOptions">
+    <label for="flow">Dot motion</label>
+    <select id="flow">
+      <option value="depth">Depth parallax</option>
+      <option value="opposite">Uniform drift</option>
+      <option value="orbit">Counter-orbit</option>
+      <option value="still">Still background</option>
+      <option value="twinkle">Twinkle</option>
+    </select>
+    <div class="row">
+      <label>Direction<select id="axis"><option value="h">Horizontal</option><option value="v">Vertical</option></select></label>
+      <label>Texture<select id="grain"><option value="binary">High contrast</option><option value="grey">Soft grain</option></select></label>
+    </div>
+    <label for="cell">Dot size <output id="cellOut"></output></label>
+    <input id="cell" type="range" min="1" max="10" value="2">
+    <label class="check"><input type="checkbox" id="reveal">X-ray the figure (R)</label>
+  </div>
+  <p id="adjustHint">Switch to Motion to explore relative speed.</p>
 </section>
 
+<dialog id="help">
+  <button class="close" aria-label="Close"><svg><use href="#close"/></svg></button>
+  <h2>How it works</h2>
+  <p><strong>Glow</strong> shows the shape in light. Drag the sculpture to turn it. Use the side arrows to change figures.</p>
+  <p><strong>Motion</strong> hides the shape in dots. The dots inside it drift at a different speed from the background. In depth mode the nearest parts move fastest relative to the background.</p>
+  <p>Try <strong>Match speeds</strong>. Both sets of dots now travel together, so the outline disappears even while they move. Restore the gap and pause to see how little a single frame tells you.</p>
+  <p>Choose <strong>Detect</strong> in Motion. It compares successive frames after following the background dots. Cyan marks where the pixels changed.</p>
+  <p class="shortcuts">Space to play or pause · → to step when paused<br>D for detector · R for X-ray · F for full screen</p>
+  <button id="tryMotion" class="primary">Try Motion</button>
+</dialog>
+<dialog id="maker">
+  <button class="close" aria-label="Close"><svg><use href="#close"/></svg></button>
+  <h2>Create a figure</h2>
+  <div class="tabs">
+    <button data-source="text">Text</button>
+    <button data-source="sketch">Draw</button>
+    <button data-source="media">Upload</button>
+  </div>
+  <section data-for="text">
+    <label for="txt">Your words</label>
+    <input id="txt" type="text" maxlength="40" value="HELLO" autocomplete="off">
+  </section>
+  <section data-for="sketch" hidden>
+    <p>Draw directly on the stage. Switch to Motion to hide your strokes.</p>
+    <label for="brush">Brush <output id="brushOut"></output></label>
+    <input id="brush" type="range" min="2" max="15" value="5">
+    <button id="wipe" class="pill">Clear drawing</button>
+  </section>
+  <section data-for="media" hidden>
+    <input id="file" type="file" aria-label="Choose an image or video" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
+    <p id="fileNote" role="status">Choose a high-contrast image or video. Files stay on this device.</p>
+    <canvas id="preview" width="304" height="152" aria-label="Silhouette preview" hidden></canvas>
+    <label for="thr">Threshold <output id="thrOut"></output></label>
+    <input id="thr" type="range" min="10" max="245" value="110">
+    <div class="row">
+      <label class="check"><input type="checkbox" id="inv">Invert</label>
+      <label class="check"><input type="checkbox" id="sound" disabled>Sound</label>
+    </div>
+  </section>
+  <button id="useFigure" class="primary">Show figure</button>
+</dialog>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

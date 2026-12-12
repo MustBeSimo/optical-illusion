@@ -1,292 +1,597 @@
-import { Field, ramp } from './noise.js';
+import { Field, grainPalette } from './noise.js';
 import { MaskLayer, sources } from './masks.js';
+import { figures } from './shapes.js';
+import { Sculpture, gradient, palettes, stardust } from './particles.js';
+import { Challenge } from './challenge.js';
+import { Detector } from './detector.js';
 
-{
-  const $ = id => document.getElementById(id);
-  const view = $('view'), ctx = view.getContext('2d'), screen = $('screen');
-
-  const PALETTES = [
-    { id: 'mono',  dark: '#000000', light: '#ffffff', figDark: '#3a0a00', fig: '#ff4b2b' },
-    { id: 'paper', dark: '#15110d', light: '#efe6d2', figDark: '#3a0a00', fig: '#ff4b2b' },
-    { id: 'ember', dark: '#1c0600', light: '#ff6a3d', figDark: '#2a2200', fig: '#ffe14d' },
-    { id: 'ice',   dark: '#031a22', light: '#8be9ff', figDark: '#3a0016', fig: '#ff2e7e' },
-  ];
-
-  /* ---------- state, remembered per viewer ---------- */
-
-  const KEY = 'vanishing-bird-v1';
-  const DEFAULTS = {
-    src: 'bird', motion: 'opposite', axis: 'v', speed: 40, cell: 3,
-    grain: 'binary', pal: 'mono', text: 'HELLO', brush: 5, thr: 110, inv: false,
-  };
-  // Saved settings are untrusted input: keep only known keys with valid values.
-  const ALLOWED = {
-    src: ['bird', 'text', 'sketch'], motion: ['opposite', 'still', 'twinkle'], axis: ['v', 'h'],
-    grain: ['binary', 'grey'], pal: PALETTES.map(p => p.id),
-  };
-  const RANGES = { speed: [4, 140], cell: [1, 10], brush: [2, 15], thr: [10, 245] };
-  function clean(raw) {
-    const out = {};
-    if (!raw || typeof raw !== 'object') return out;
-    for (const [k, list] of Object.entries(ALLOWED)) if (list.includes(raw[k])) out[k] = raw[k];
-    for (const [k, [lo, hi]] of Object.entries(RANGES)) {
-      if (Number.isFinite(raw[k])) out[k] = Math.min(hi, Math.max(lo, Math.round(raw[k])));
+const $ = (id) => document.getElementById(id);
+const screen = $('screen'),
+  view = $('view'),
+  ctx = view.getContext('2d', { alpha: false });
+const defaults = {
+  src: 'knot',
+  flow: 'depth',
+  axis: 'h',
+  gap: 80,
+  speed: 100,
+  cell: 2,
+  grain: 'binary',
+  pal: 'prism',
+  text: 'HELLO',
+  brush: 5,
+  thr: 110,
+  inv: false,
+};
+const choices = {
+  src: [...figures.map(([id]) => id), 'text'],
+  flow: ['depth', 'opposite', 'orbit', 'still', 'twinkle'],
+  axis: ['v', 'h'],
+  grain: ['binary', 'grey'],
+  pal: palettes.map(([id]) => id),
+};
+const outputs = {
+  gap: (v) => v + ' dots/s',
+  speed: (v) => +(v / 100).toFixed(2) + '×',
+  cell: (v) => v + ' px',
+  brush: (v) => v + '%',
+  thr: (v) => v,
+};
+const key = 'vanishing-v2';
+function restore() {
+  const data = { ...defaults };
+  try {
+    const saved = JSON.parse(localStorage.getItem(key)) || {};
+    for (const [k, list] of Object.entries(choices)) if (list.includes(saved[k])) data[k] = saved[k];
+    for (const k of Object.keys(outputs)) {
+      // Native sliders clamp to valid steps and bounds.
+      if (Number.isFinite(saved[k])) {
+        $(k).value = saved[k];
+        data[k] = +$(k).value;
+      }
     }
-    if (typeof raw.text === 'string') out.text = raw.text.slice(0, 40);
-    if (typeof raw.inv === 'boolean') out.inv = raw.inv;
-    return out;
+    if (typeof saved.text === 'string') data.text = saved.text.slice(0, 40);
+    if (typeof saved.inv === 'boolean') data.inv = saved.inv;
+  } catch {
+    /* Storage may be disabled. */
   }
-  const load = () => { try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch { return {}; } };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
-  const state = { ...DEFAULTS, ...load() }; // an upload never survives a reload
-
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let playing = !reduced, reveal = false;
-
-  /* ---------- engine ---------- */
-
-  const field = new Field(state.grain);
-  const layer = new MaskLayer();
-  let W = 0, H = 0, img = null, px = null, lut, figLut;
-  let mask = new Uint8Array(1), carry = { x: 0, y: 0 };
-  let t = 0, dirty = true, needs = true;
-
-  function fit() {
-    const r = screen.getBoundingClientRect();
-    const w = Math.max(40, Math.round(r.width / state.cell));
-    const h = Math.max(25, Math.round(r.height / state.cell));
-    if (w === W && h === H) return;
-    W = view.width = w; H = view.height = h;
-    img = ctx.createImageData(W, H);
-    px = new Uint32Array(img.data.buffer);
-    layer.resize(W, H);
-    dirty = needs = true;
-  }
-
-  function palette() {
-    const p = PALETTES.find(p => p.id === state.pal) || PALETTES[0];
-    lut = ramp(p.dark, p.light);
-    figLut = ramp(p.figDark, p.fig);
-    needs = true;
-  }
-
-  function updateMask() {
-    const s = sources[state.src];
-    if (!s.live && !dirty) return;
-    carry = s.draw(layer, t);
-    mask = s.read(layer);
-    dirty = false;
-  }
-
-  function frame(dt) {
-    if (!px) return;
-    if (dt) {
-      t += dt;
-      field.step(dt, state.motion, state.axis, state.speed);
-    }
-    updateMask();
-    field.paint(px, mask, W, H, carry, lut, reveal ? figLut : lut);
-    ctx.putImageData(img, 0, 0);
-  }
-
-  let last = 0;
-  function loop(now) {
-    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
-    last = now;
-    if (playing) frame(dt);
-    else if (needs) frame(0);
-    needs = false;
-    requestAnimationFrame(loop);
-  }
-
-  /* ---------- play / pause ---------- */
-
-  function setPlaying(on) {
-    playing = on;
-    $('play').textContent = on ? 'Pause' : 'Play';
-    $('step').disabled = on;
-    $('chip').hidden = on;
-    const v = sources.media.el;
-    if (v?.tagName === 'VIDEO' && state.src === 'media') on ? v.play().catch(() => {}) : v.pause();
-    needs = true;
-  }
-
-  function step() {
-    if (playing) return;
-    const v = sources.media.el;
-    if (v?.tagName === 'VIDEO' && state.src === 'media') v.currentTime += 1 / 30;
-    frame(1 / 30);
-  }
-
-  /* ---------- controls ---------- */
-
-  const outputs = {
-    speed: v => v,
-    cell: v => `${v} px`,
-    brush: v => `${v}%`,
-    thr: v => v,
-  };
-
-  function showOptions() {
-    document.querySelectorAll('.opt').forEach(o => { o.hidden = o.dataset.for !== state.src; });
-    screen.classList.toggle('drawing', state.src === 'sketch');
-    $('axisSeg').style.opacity = state.motion === 'twinkle' ? 0.4 : 1;
-    const v = sources.media.el;
-    if (v?.tagName === 'VIDEO') state.src === 'media' && playing ? v.play().catch(() => {}) : v.pause();
-  }
-
-  function apply(name) {
-    if (name === 'src') {
-      if (state.src === 'sketch' && sources.sketch.empty()) seedSketch();
-      showOptions();
-    }
-    if (name === 'motion') showOptions();
-    if (name === 'grain') field.setGrain(state.grain);
-    if (name === 'pal') palette();
-    if (name === 'cell') fit();
-    if (name === 'brush') sources.sketch.brush = state.brush / 100;
-    if (name === 'thr') sources.media.threshold = state.thr;
-    if (name === 'inv') sources.media.invert = state.inv;
-    dirty = needs = true;
-    save();
-  }
-
-  document.querySelectorAll('input[type=radio]').forEach(r => {
-    r.checked = String(state[r.name]) === r.value;
-    r.addEventListener('change', () => { state[r.name] = r.value; apply(r.name); });
-  });
-
-  Object.keys(outputs).forEach(id => {
-    const el = $(id), out = $(id + 'Out');
-    el.value = state[id];
-    out.textContent = outputs[id](state[id]);
-    el.addEventListener('input', () => {
-      state[id] = +el.value;
-      out.textContent = outputs[id](state[id]);
-      apply(id);
-    });
-  });
-
-  const txt = $('txt');
-  txt.value = state.text;
-  sources.text.value = state.text;
-  txt.addEventListener('input', () => { state.text = sources.text.value = txt.value; apply('text'); });
-
-  $('inv').checked = state.inv;
-  $('inv').addEventListener('change', e => { state.inv = e.target.checked; apply('inv'); });
-
-  $('reveal').addEventListener('change', e => { reveal = e.target.checked; needs = true; });
-  $('play').addEventListener('click', () => setPlaying(!playing));
-  $('step').addEventListener('click', step);
-  $('wipe').addEventListener('click', () => { sources.sketch.wipe(); dirty = needs = true; });
-
-  $('file').addEventListener('change', e => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    // Files never leave the browser; still, only decode real media of sane size.
-    const MAX_MB = 500;
-    if (!/^(image|video)\//.test(file.type) || file.type === 'image/svg+xml') {
-      $('fileNote').textContent = 'Please choose an image (JPEG, PNG, WebP, GIF) or a video (MP4, WebM).';
-      e.target.value = '';
-      return;
-    }
-    if (file.size > MAX_MB * 1024 * 1024) {
-      $('fileNote').textContent = `That file is over ${MAX_MB} MB. Try a shorter or smaller clip.`;
-      e.target.value = '';
-      return;
-    }
-    $('fileNote').textContent = 'Loading…';
-    sources.media.load(file, el => {
-      const isVideo = el?.tagName === 'VIDEO';
-      $('fileNote').textContent = el
-        ? `${file.name}: drag the threshold until the figure is a clean silhouette.`
-        : 'That file could not be opened. Try a JPEG, PNG, MP4 or WebM.';
-      $('sound').disabled = !isVideo;
-      $('sound').checked = false;
-      if (isVideo && !playing) el.pause();
-      dirty = needs = true;
-    });
-  });
-
-  $('sound').addEventListener('change', e => {
-    const v = sources.media.el;
-    if (v?.tagName !== 'VIDEO') return;
-    v.muted = !e.target.checked;
-    if (playing) v.play().catch(() => {});
-  });
-
-  // Palette swatches, built from data.
-  // Palette swatches, built with DOM calls (no innerHTML, no inline styles: CSP-safe).
-  for (const p of PALETTES) {
-    const label = document.createElement('label'), r = document.createElement('input');
-    const dot = document.createElement('span');
-    label.title = p.id;
-    Object.assign(r, { type: 'radio', name: 'pal', value: p.id, checked: p.id === state.pal });
-    r.setAttribute('aria-label', `${p.id} palette`);
-    r.addEventListener('change', () => { state.pal = r.value; apply('pal'); });
-    dot.style.background = `linear-gradient(135deg,${p.dark} 50%,${p.light} 50%)`;
-    label.append(r, dot);
-    $('pals').append(label);
-  }
-
-  /* ---------- drawing on the screen ---------- */
-
-  function seedSketch() {
-    const sk = sources.sketch, ring = 48;
-    sk.brush = 0.06;
-    for (let i = 0; i <= ring; i++) {
-      const a = (i / ring) * Math.PI * 2;
-      sk.stroke(0.5 + Math.cos(a) * 0.19, 0.5 + Math.sin(a) * 0.3, i === 0);
-    }
-    sk.end();
-    [[0.43, 0.42], [0.57, 0.42]].forEach(([u, v]) => { sk.stroke(u, v, true); sk.end(); });
-    for (let i = 0; i <= 20; i++) {
-      const a = Math.PI * (0.2 + (i / 20) * 0.6);
-      sk.stroke(0.5 + Math.cos(a) * 0.1, 0.5 + Math.sin(a) * 0.15, i === 0);
-    }
-    sk.end();
-    sk.brush = state.brush / 100;
-  }
-
-  let pen = false;
-  const uv = e => {
-    const r = screen.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
-  };
-  screen.addEventListener('pointerdown', e => {
-    if (state.src !== 'sketch') return;
-    pen = true;
-    screen.setPointerCapture(e.pointerId);
-    sources.sketch.stroke(...uv(e), true);
-    dirty = needs = true;
-  });
-  screen.addEventListener('pointermove', e => {
-    if (!pen) return;
-    sources.sketch.stroke(...uv(e), false);
-    dirty = needs = true;
-  });
-  const lift = () => { pen = false; sources.sketch.end(); };
-  screen.addEventListener('pointerup', lift);
-  screen.addEventListener('pointercancel', lift);
-
-  /* ---------- keyboard ---------- */
-
-  addEventListener('keydown', e => {
-    if (e.target.matches('input[type=text]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.code === 'Space' && !e.target.matches('button')) { e.preventDefault(); setPlaying(!playing); }
-    else if (e.key === 'ArrowRight' && !e.target.matches('input')) { e.preventDefault(); step(); }
-    else if (e.key === 'r' || e.key === 'R') { $('reveal').click(); }
-  });
-
-  /* ---------- start ---------- */
-
-  new ResizeObserver(fit).observe(screen);
-  sources.sketch.brush = state.brush / 100;
-  if (state.src === 'sketch') seedSketch();
-  palette();
-  fit();
-  showOptions();
-  setPlaying(playing);
-  document.fonts?.load('900 100px "Archivo"').then(() => { dirty = needs = true; }).catch(() => {});
-  requestAnimationFrame(loop);
+  return data;
 }
+const state = restore();
+const detector = new Detector();
+const save = () => {
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {}
+};
+const sculpture = new Sculpture($('art')),
+  field = new Field(),
+  layer = new MaskLayer();
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let playing = !reduced.matches,
+  motion = false,
+  challenge = null,
+  reveal = false,
+  detect = false;
+let time = 0,
+  last = null,
+  pending = false,
+  dirty = true;
+let image,
+  pixels,
+  rgb,
+  lut,
+  previousGap = state.gap || 80,
+  tab = 'text';
+
+function fit() {
+  const w = screen.clientWidth,
+    h = screen.clientHeight;
+  if (!w || !h) return;
+  if (w !== sculpture.width || h !== sculpture.height) sculpture.resize(w, h);
+  // Custom masks need only enough pixels to seed the light renderer.
+  const cell = challenge ? 2 : motion ? state.cell : Math.max(1, Math.sqrt((w * h) / 420000));
+  const W = Math.max(32, Math.round(w / cell)),
+    H = Math.max(24, Math.round(h / cell));
+  if (W !== layer.W || H !== layer.H) layer.resize(W, H);
+  if (motion && (W !== field.W || H !== field.H)) {
+    view.width = W;
+    view.height = H;
+    image = ctx.createImageData(W, H);
+    pixels = new Uint32Array(image.data.buffer);
+    field.resize(W, H);
+  }
+  invalidate();
+}
+
+function frame(dt) {
+  if (!sculpture.width) return;
+  let mask;
+  if (challenge) {
+    if (dirty) challenge.mask(layer);
+    mask = layer.buf;
+  } else {
+    time += (dt * state.speed) / 100;
+    if (sculpture.points) {
+      if (dirty || dt * state.speed) {
+        sculpture.project(time);
+        if (motion) sculpture.mask(layer);
+      }
+      if (!motion) return sculpture.paint(time, rgb);
+    } else {
+      const source = sources[state.src];
+      if (source.live || dirty) {
+        source.draw(layer, time);
+        source.read(layer);
+      }
+      if (!motion) return sculpture.paintMask(layer, time, rgb);
+    }
+    mask = layer.buf;
+  }
+  const gap = challenge ? challenge.gap : state.gap;
+  field.step(dt, challenge ? 'opposite' : state.flow, challenge ? 'h' : state.axis, gap);
+  field.paint(pixels, mask, lut, reveal && !challenge, gap === 0);
+  if (detect && !challenge) detector.draw(pixels, field.W, field.x[0], field.y[0], dt);
+  ctx.putImageData(image, 0, 0);
+}
+
+function running() {
+  return (challenge ? !challenge.done : playing) && !document.hidden && !$('help').open;
+}
+function schedule() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame((now) => {
+    pending = false;
+    const on = running();
+    const dt = on && last !== null ? Math.min(0.08, (now - last) / 1000) : 0;
+    last = on ? now : null;
+    if (dirty || on) frame(dt);
+    dirty = false;
+    if (on) schedule();
+  });
+}
+function invalidate(resetDetector = true) {
+  if (resetDetector) detector.reset();
+  dirty = true;
+  schedule();
+}
+function syncPlayback() {
+  const v = sources.media.el;
+  if (v?.tagName === 'VIDEO') {
+    if (running() && !challenge && state.src === 'media' && state.speed > 0) {
+      v.playbackRate = Math.max(0.25, state.speed / 100);
+      v.play().catch(() => {});
+    } else v.pause();
+  }
+  last = null;
+  if (running()) schedule();
+}
+function setPlaying(on) {
+  playing = on;
+  const label = on ? 'Pause' : 'Play';
+  $('play').setAttribute('aria-label', label);
+  $('play').title = label + ' (Space)';
+  $('play')
+    .querySelector('use')
+    .setAttribute('href', on ? '#pauseIcon' : '#playIcon');
+  $('step').hidden = on;
+  syncPlayback();
+}
+function step() {
+  if (playing) return;
+  const v = sources.media.el;
+  if (state.src === 'media' && v?.tagName === 'VIDEO') v.currentTime += 1 / 30;
+  frame(1 / 30);
+}
+
+function setPalette(id) {
+  state.pal = id;
+  const colours = palettes.find((p) => p[0] === id)[2];
+  rgb = gradient(colours);
+  lut = grainPalette(rgb, state.grain);
+  const swatch = $('colour').firstElementChild;
+  swatch.dataset.pal = id;
+  swatch.style.background = id === 'prism' ? '' : 'linear-gradient(135deg,' + colours.join(',') + ')';
+  for (const b of $('pals').children) b.setAttribute('aria-pressed', b.dataset.pal === id);
+  invalidate();
+}
+for (const [id, label, colours] of palettes) {
+  const b = document.createElement('button'),
+    dot = document.createElement('span');
+  dot.style.background = 'linear-gradient(135deg,' + colours.join(',') + ')';
+  b.append(dot, label);
+  b.dataset.pal = id;
+  b.onclick = () => {
+    setPalette(id);
+    save();
+    $('colours').hidePopover();
+  };
+  $('pals').append(b);
+}
+
+function updateControls() {
+  for (const [k, format] of Object.entries(outputs)) {
+    $(k).value = state[k];
+    $(k + 'Out').textContent = format(state[k]);
+  }
+  for (const k of ['flow', 'axis', 'grain']) $(k).value = state[k];
+  $('axis').disabled = ['twinkle', 'orbit'].includes(state.flow);
+  $('detect').setAttribute('aria-pressed', detect);
+  $('noiseOptions').hidden = !motion;
+  $('adjustHint').hidden = motion;
+  $('reveal').checked = reveal;
+  $('hint').hidden = motion;
+  $('experiment').hidden = !motion;
+  $('match').textContent = state.gap ? 'Match speeds' : 'Restore gap';
+  const twinkle = state.flow === 'twinkle';
+  $('gap').disabled = twinkle;
+  $('speeds').hidden = twinkle;
+  $('title').textContent =
+    figures.find(([id]) => id === state.src)?.[1] ||
+    { text: 'Your Text', sketch: 'Your Drawing', media: 'Your Media' }[state.src];
+  if (motion) {
+    if (reveal) $('title').textContent = 'X-ray';
+    else if (detect && state.gap) $('title').textContent = playing ? 'Motion in cyan' : 'Detector paused';
+    else if (!state.gap) $('title').textContent = 'Speeds matched';
+    else $('title').textContent = playing ? 'Pause to hide it' : 'Still see it?';
+  }
+}
+
+function setMode(on) {
+  motion = on;
+  detect = reveal = false;
+  document.body.classList.toggle('noise', on);
+  $('glow').setAttribute('aria-pressed', !on);
+  $('motion').setAttribute('aria-pressed', on);
+  $('art').hidden = on;
+  view.hidden = !on;
+  updateControls();
+  fit();
+}
+
+function select(id) {
+  state.src = id;
+  if (id === 'media' && state.speed > 0) state.speed = Math.max(25, state.speed);
+  time = 0;
+  sculpture.select(id);
+  const model = !!sculpture.points;
+  screen.classList.toggle('orbit', model);
+  screen.classList.toggle('drawing', id === 'sketch');
+  screen.classList.toggle('flat', !model);
+  $('hint').querySelector('svg').toggleAttribute('hidden', !model);
+  $('hint').querySelector('span').textContent = model
+    ? 'Drag to rotate'
+    : id === 'sketch'
+      ? 'Draw on the stage'
+      : 'Try Motion to hide the figure';
+  for (const b of $('pagination').children) b.setAttribute('aria-current', b.dataset.id === id);
+  syncPlayback();
+  updateControls();
+  fit();
+}
+function changeFigure(direction) {
+  const current = figures.findIndex(([id]) => id === state.src);
+  const next =
+    current === -1
+      ? direction > 0
+        ? 0
+        : figures.length - 1
+      : (current + direction + figures.length) % figures.length;
+  select(figures[next][0]);
+  save();
+}
+for (const [id, name] of figures) {
+  const b = document.createElement('button');
+  b.dataset.id = id;
+  b.title = name;
+  b.setAttribute('aria-label', name);
+  b.onclick = () => {
+    select(id);
+    save();
+  };
+  $('pagination').append(b);
+}
+$('prev').onclick = () => changeFigure(-1);
+$('next').onclick = () => changeFigure(1);
+$('glow').onclick = () => setMode(false);
+$('motion').onclick = () => setMode(true);
+$('play').onclick = () => {
+  setPlaying(!playing);
+  updateControls();
+};
+$('step').onclick = step;
+$('match').onclick = () => {
+  if (state.gap) {
+    previousGap = state.gap;
+    state.gap = 0;
+  } else state.gap = previousGap;
+  reveal = false;
+  updateControls();
+  invalidate();
+  save();
+};
+$('detect').onclick = () => {
+  reveal = false;
+  detect = !detect;
+  updateControls();
+  invalidate();
+};
+$('reveal').onchange = () => {
+  detect = false;
+  reveal = $('reveal').checked;
+  updateControls();
+  invalidate();
+};
+for (const k of [...Object.keys(outputs), 'flow', 'axis', 'grain']) {
+  $(k).oninput = () => {
+    state[k] = outputs[k] ? +$(k).value : $(k).value;
+    if (k === 'cell') fit();
+    if (k === 'speed' && state.src === 'media') {
+      if (state.speed > 0) state.speed = Math.max(25, state.speed);
+      syncPlayback();
+    }
+    if (k === 'gap') {
+      reveal = false;
+      if (state.gap) previousGap = state.gap;
+    }
+    if (k === 'flow' && !state.gap) state.gap = previousGap;
+    if (k === 'grain') lut = grainPalette(rgb, state.grain);
+    sources.sketch.brush = state.brush / 100;
+    sources.media.threshold = state.thr;
+    if (k === 'thr') previewMedia();
+    updateControls();
+    invalidate();
+    save();
+  };
+}
+$('reset').onclick = () => {
+  for (const k of ['speed', 'flow', 'gap', 'grain', 'axis', 'cell']) state[k] = defaults[k];
+  sculpture.pitch = sculpture.yaw = time = 0;
+  reveal = detect = false;
+  setPalette(defaults.pal);
+  syncPlayback();
+  updateControls();
+  fit();
+  save();
+};
+
+// The challenge uses its own speed, round state and mask. On return, the
+// viewer's playback, figure, orientation, speed gap and grain are untouched.
+function showRound() {
+  const { done, round, score, best, gap, result } = challenge;
+  $('round').textContent = done
+    ? score
+      ? 'Smallest gap spotted · ' + best + ' dots/s'
+      : 'Eight rounds complete'
+    : [result, 'Round ' + round + ' / 8', gap + ' dots/s'].filter(Boolean).join('  ·  ');
+  $('question').textContent = done ? score + ' out of 8 correct' : 'Which side hides the circle?';
+  $('chooseLeft').hidden = $('chooseRight').hidden = done;
+  $('retry').hidden = !done;
+  if (done) $('retry').focus();
+  fit();
+  if (challenge.round > 1) field.resize(layer.W, layer.H);
+  syncPlayback();
+}
+function begin() {
+  challenge = new Challenge();
+  document.body.classList.add('testing');
+  $('trial').hidden = false;
+  showRound();
+  $('chooseLeft').focus();
+}
+function finish() {
+  challenge = null;
+  document.body.classList.remove('testing');
+  $('trial').hidden = true;
+  fit();
+  syncPlayback();
+  $('challenge').focus();
+}
+$('challenge').onclick = $('retry').onclick = begin;
+$('chooseLeft').onclick = () => {
+  challenge.answer(0);
+  showRound();
+};
+$('chooseRight').onclick = () => {
+  challenge.answer(1);
+  showRound();
+};
+$('finish').onclick = finish;
+
+const preview = new MaskLayer();
+preview.resize($('preview').width, $('preview').height);
+function previewMedia() {
+  $('preview').hidden = !sources.media.el;
+  if (!sources.media.el) return;
+  sources.media.draw(preview);
+  const mask = sources.media.read(preview);
+  const g = $('preview').getContext('2d'),
+    frame = g.createImageData(preview.W, preview.H);
+  const px = new Uint32Array(frame.data.buffer);
+  for (let i = 0; i < px.length; i++) px[i] = mask[i] ? 0xfff6efcc : 0xff0b0706;
+  g.putImageData(frame, 0, 0);
+}
+function chooseTab(name) {
+  if (name === 'media') previewMedia();
+  tab = name;
+  document
+    .querySelectorAll('[data-source]')
+    .forEach((b) => b.setAttribute('aria-pressed', b.dataset.source === name));
+  document.querySelectorAll('[data-for]').forEach((el) => (el.hidden = el.dataset.for !== name));
+  $('useFigure').disabled = name === 'media' && !sources.media.el;
+  $('useFigure').textContent = name === 'sketch' ? 'Draw on stage' : 'Show figure';
+}
+document.querySelectorAll('[data-source]').forEach((b) => (b.onclick = () => chooseTab(b.dataset.source)));
+$('create').onclick = () => {
+  chooseTab(['sketch', 'media', 'text'].includes(state.src) ? state.src : tab);
+  $('maker').showModal();
+  if (tab === 'text') $('txt').select();
+};
+$('useFigure').onclick = () => {
+  $('maker').close();
+  select(tab);
+  setMode(false);
+  save();
+};
+$('txt').value = sources.text.value = state.text;
+$('txt').oninput = () => {
+  state.text = sources.text.value = $('txt').value;
+  invalidate();
+  save();
+};
+$('txt').onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.isComposing) $('useFigure').click();
+};
+sources.sketch.brush = state.brush / 100;
+$('wipe').onclick = () => {
+  sources.sketch.wipe();
+  invalidate();
+};
+$('inv').checked = sources.media.invert = state.inv;
+sources.media.threshold = state.thr;
+$('inv').onchange = () => {
+  state.inv = sources.media.invert = $('inv').checked;
+  previewMedia();
+  invalidate();
+  save();
+};
+$('file').onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const note = $('fileNote');
+  if (!$('file').accept.split(',').includes(file.type) || file.size > 500 * 1024 * 1024) {
+    note.textContent = 'Choose a supported image or video up to 500 MB.';
+    e.target.value = '';
+    return;
+  }
+  note.textContent = 'Loading…';
+  $('useFigure').disabled = true;
+  $('sound').checked = false;
+  $('sound').disabled = true;
+  sources.media.load(file, (el) => {
+    previewMedia();
+    note.textContent = el ? file.name : 'Could not open this file. Try a JPEG, PNG, MP4 or WebM.';
+    $('useFigure').disabled = tab === 'media' && !el;
+    if (el?.tagName === 'VIDEO') {
+      $('sound').disabled = false;
+      el.addEventListener('seeked', invalidate);
+    }
+    syncPlayback();
+    invalidate();
+  });
+};
+$('sound').onchange = () => {
+  if (sources.media.el) sources.media.el.muted = !$('sound').checked;
+  syncPlayback();
+};
+
+// Direct manipulation works while paused as well.
+let drag = null;
+function move(e) {
+  if (drag?.id !== e.pointerId) return;
+  const r = screen.getBoundingClientRect();
+  if (state.src === 'sketch') {
+    sources.sketch.stroke(
+      (e.clientX - r.left) / r.width,
+      (e.clientY - r.top) / r.height,
+      e.type === 'pointerdown',
+      r.width / r.height
+    );
+  } else {
+    const factor = 4 / Math.min(r.width, r.height);
+    sculpture.yaw += (e.clientX - drag.x) * factor;
+    sculpture.pitch -= (e.clientY - drag.y) * factor;
+  }
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  invalidate(false);
+}
+screen.onpointerdown = (e) => {
+  if (challenge || !e.isPrimary || (!sculpture.points && state.src !== 'sketch')) return;
+  screen.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  move(e);
+};
+screen.onpointermove = move;
+screen.onlostpointercapture = () => {
+  drag = null;
+  sources.sketch.end();
+};
+
+$('about').onclick = () => {
+  $('help').showModal();
+  syncPlayback();
+};
+$('help').onclose = syncPlayback;
+$('tryMotion').onclick = () => {
+  $('help').close();
+  setMode(true);
+};
+document.querySelectorAll('dialog .close').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
+function focusMode(on) {
+  document.body.classList.toggle('focus', on);
+  $('full')
+    .querySelector('use')
+    .setAttribute('href', on ? '#shrink' : '#expand');
+  $('full').title = on ? 'Exit full screen (F)' : 'Full screen (F)';
+  $('full').setAttribute('aria-label', $('full').title);
+}
+$('full').onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else if (document.body.classList.contains('focus')) focusMode(false);
+  else if (document.fullscreenEnabled) {
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch {
+      focusMode(true);
+    }
+  } else focusMode(true);
+};
+document.onfullscreenchange = () => focusMode(!!document.fullscreenElement);
+// Space remains a transport shortcut after a pointer click. When navigating
+// with Tab, leave Space to the focused button as expected by keyboard users.
+let tabbing = false;
+addEventListener('pointerdown', () => {
+  tabbing = false;
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') tabbing = true;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || document.querySelector('dialog[open],:popover-open'))
+    return;
+  if (challenge) {
+    if (e.key === 'Escape') finish();
+    if (!challenge.done && e.key === 'ArrowLeft') $('chooseLeft').click();
+    if (!challenge.done && e.key === 'ArrowRight') $('chooseRight').click();
+    return;
+  }
+  if (e.target.matches('input,select') && !(e.target === $('gap') && e.code === 'Space')) return;
+  if (e.code === 'Space' && !(tabbing && e.target.matches('button'))) {
+    e.preventDefault();
+    $('play').click();
+  }
+  if (e.key === 'ArrowRight') playing ? changeFigure(1) : step();
+  if (e.key === 'ArrowLeft') changeFigure(-1);
+  if (e.key.toLowerCase() === 'd') {
+    if (!motion) setMode(true);
+    $('detect').click();
+  }
+  if (e.key.toLowerCase() === 'r') {
+    if (!motion) setMode(true);
+    $('reveal').click();
+  }
+  if (e.key.toLowerCase() === 'f') $('full').click();
+  if (e.key === 'Escape' && !document.fullscreenElement) focusMode(false);
+});
+document.addEventListener('visibilitychange', syncPlayback);
+reduced.addEventListener('change', (e) => {
+  if (e.matches) {
+    setPlaying(false);
+    updateControls();
+  }
+});
+new ResizeObserver(fit).observe(screen);
+new ResizeObserver(() => stardust($('dust'), innerWidth, innerHeight)).observe(document.body);
+setPalette(state.pal);
+select(state.src);
+setPlaying(playing);

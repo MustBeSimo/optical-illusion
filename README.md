@@ -1,65 +1,83 @@
-# Vanishing bird
+# Vanishing
 
-**An optical illusion you can only see while it moves.**
+**Can you make a shape disappear while every dot keeps moving?**
 
-A bird flaps across a screen of pure static. Press pause and it's gone. Every
-single frame is just random noise; the bird exists only in the *motion*.
+Vanishing turns the original flying bird illusion into a set of interactive
+experiments with relative motion. It runs in the browser with no build step
+or runtime dependencies.
 
 ## Try it
 
-Open `index.html` through any static server, or use the GitHub Pages link in
-the repo's About section once Pages is on.
+From this directory, run `python3 -m http.server 8000 --bind 127.0.0.1` and
+open [localhost:8000](http://127.0.0.1:8000). The source uses ES modules,
+so it needs a static server.
 
-```bash
-python3 -m http.server 8000
-```
+1. In **Glow**, drag the trefoil to follow one strand through the knot.
+   Browse the butterfly, hypercube, Möbius strip and hummingbird with the arrows.
+2. Select **Motion**. The shape is now made of the same random dots as the
+   background. Pause to see how little information a single frame contains.
+3. Press play and choose **Match speeds**. Watch the dots keep moving after
+   the figure disappears. Choose **Restore gap** to bring it back.
+4. Turn on **Detect**. Cyan shows changes between frames after accounting
+   for the background drift. Reduce the speed gap slowly and watch the signal fade.
+5. Choose **Test yourself** for eight rounds of finding a moving circle.
+   The gap shrinks after a hit and grows after a miss. The score describes
+   that run only. Display refresh, dot size and guessing all affect the result.
 
-Then visit <http://localhost:8000>. Open it through a server rather than
-double-clicking the file, because ES modules don't load from `file://`.
+**Create** lets you hide words, draw on the stage or threshold a local image
+or video. The silhouette preview shows which pixels will form the figure.
+Use the colour wheel for palettes and **Adjust** for figure speed. In Motion
+you can also change dot motion, direction, texture and size or switch on X-ray.
 
-## How it works
-
-1. **Same texture everywhere.** The figure and the ground are filled with
-   identical random noise, so a still frame has no edge and no difference in
-   brightness.
-2. **Different motion.** Each frame the figure's noise shifts one way and the
-   ground's shifts the other. Your visual system groups dots that move
-   together.
-3. **The edge exists only in time.** Freeze time and the boundary carries no
-   information, so the figure disappears.
-
-Psychologists call this *motion-defined form* or *kinetic contrast*. It's
-why a camouflaged animal vanishes the moment it stops moving.
-
-## What you can play with
-
-- **Hidden figure:** a flying bird, your own text, a drawing, or an image or
-  video you choose (thresholded into a silhouette).
-- **Motion:** opposite drift, still ground, or twinkle, vertical or
-  horizontal, at any speed.
-- **Grain:** size, salt-and-pepper or grey static, four colour schemes.
-- **X-ray** (`R`) tints the figure; **Step frame** (`→`) advances one frame
-  while paused; `Space` plays and pauses.
-
-Tip: draw while paused. Your strokes stay invisible until you press play.
-
-## Code
-
-No build step and no dependencies: plain HTML, CSS and ES modules.
-
-| File | What it does |
+| Key | Action |
 | --- | --- |
-| `js/noise.js` | Two noise tiles and the per-pixel compositor |
-| `js/masks.js` | Figure sources: bird, text, drawing, media |
-| `js/main.js` | Controls, render loop, saved settings |
-| `index.html`, `style.css` | Page and styling |
+| Space | Play or pause |
+| ← / → | Browse figures while playing or answer a challenge |
+| → while paused | Advance the simulation by 1/30 second |
+| D | Toggle the motion detector |
+| R | Toggle X-ray |
+| F | Toggle full screen or hide the header on unsupported browsers |
 
-## Privacy and security
+## How the illusion works
 
-Nothing you choose ever leaves your browser, and a strict Content Security
-Policy blocks the page from making network requests. See
-[SECURITY.md](SECURITY.md).
+The four dimensional coordinates of the hypercube rotate before projection
+into 3D. The other sculptures use 3D surfaces. Glow draws the resulting
+particles with WebGL or a Canvas 2D fallback. Motion uses the same projection
+to build a depth mask. The bird and custom silhouettes occupy a single plane.
 
-## License
+Every plane samples independent random grain with the same colour distribution.
+At the default speed gap of 80 dots per second, the background advances by 40
+and the nearest plane retreats by 40. Depth parallax gives the four planes
+55%, 70%, 85% and 100% of the selected gap. Set figure speed to zero to study
+dot motion alone.
 
-[MIT](LICENSE)
+At zero gap the renderer samples **one continuous texture** across the entire
+screen. This prevents a turning shape from disclosing its edge by replacing
+one patch of noise with another. Uniform drift, counter-orbit, still background
+and twinkle give different ways to compare motion.
+
+The detector reads the rendered pixels and the known background displacement.
+It aligns consecutive frames, ignores newly exposed margins and highlights
+recent mismatches. It never reads the shape mask. X-ray uses the mask directly
+and therefore works even on a frozen frame.
+
+## Development
+
+Run `node --test` with Node.js 22 or newer. No package installation is needed.
+The tests cover zero-gap equivalence, plane velocities, detector output, frame
+stepping, shape projection and the adaptive challenge.
+
+| File | Responsibility |
+| --- | --- |
+| `js/shapes.js`, `js/particles.js` | Geometry, projection, light rendering and depth masks |
+| `js/masks.js` | Bird, text, drawing and local media |
+| `js/noise.js`, `js/detector.js` | Dot motion and frame comparison |
+| `js/challenge.js` | Circle placement, difficulty and scoring |
+| `js/main.js` | Playback, interaction and validated settings |
+
+## Privacy and licence
+
+Media stays on the device. Settings and typed words are saved locally when
+browser storage is available. Drawings and selected files are session-only.
+The page loads no third-party resources. See [Security](SECURITY.md) and the
+[MIT licence](LICENSE).

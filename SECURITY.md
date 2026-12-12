@@ -11,18 +11,16 @@ private reporting instead: the repository's **Security** tab, then
 This is a static page with no server, no accounts, no analytics and no
 third-party scripts.
 
-- **Your files stay on your device.** Images and videos you choose are
-  decoded locally in the browser through `blob:` URLs. Nothing is uploaded,
-  and the Content Security Policy sets `connect-src 'none'`, so the page
-  cannot send data anywhere even if it wanted to.
-- **Strict Content Security Policy.** Scripts load only from this site
-  (`script-src 'self'`, no inline scripts, no `eval`). The only outside
-  requests are the Google Fonts stylesheet and font files.
-- **No HTML injection.** Text is drawn onto a canvas, file names are shown
-  with `textContent`, and the UI is built with DOM calls, never `innerHTML`.
-- **Untrusted inputs are validated.** Settings read back from
-  `localStorage` are checked against allowed values and ranges, and uploads
-  must be a real image or video type under 500 MB (SVG is refused).
-- **No dependencies.** There are no npm packages, so there's no supply chain
-  to compromise. The GitHub Actions deploy uses actions pinned to full commit
-  SHAs, with least-privilege permissions, and Dependabot keeps them updated.
+- **Local media.** The browser decodes selected files through `blob:` URLs.
+  The app stores settings and typed text in local storage when available.
+  It does not save selected files or drawings.
+- **Content Security Policy.** The source page loads scripts and styles from
+  the same origin, uses system fonts and sets `connect-src 'none'`. It
+  uses no inline scripts or `eval`.
+- **Text handling.** The app draws words on a canvas and displays file names
+  with `textContent`. User input is never parsed as HTML.
+- **Input validation.** Saved values are checked against known choices and
+  slider limits. File selection is limited to supported image and video
+  MIME types up to 500 MB. The browser handles decoding errors.
+- **Dependencies.** No npm packages are required for the app or its tests.
+  GitHub Actions deploy steps use pinned commit SHAs and scoped permissions.

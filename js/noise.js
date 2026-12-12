@@ -1,79 +1,80 @@
-// The noise field: two independent tiles of random grain, one for the
-// figure and one for the ground. A still frame of either is indistinguishable
-// from the other. Only the way they move tells them apart.
+// Plane zero is the ground. Planes 1–4 run from far to near. Use independent
+// samples with the same distribution so a paused frame contains no depth cue.
+const PLANES = 5;
 
-const S = 512, M = S - 1;
-
-let seed = 0x9e3779b9;
-const rand = () => {
-  seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
-  return (seed >>> 0) / 4294967296;
-};
-
-function tile(grain) {
-  const a = new Uint8Array(S * S);
-  for (let i = 0; i < a.length; i++) {
-    a[i] = grain === 'binary' ? (rand() < 0.5 ? 0 : 255) : (rand() * 256) | 0;
-  }
-  return a;
-}
-
-const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-
-// Uint32 lookup from grey value to an ABGR pixel between two colours.
-export function ramp(dark, light) {
-  const a = hex(dark), b = hex(light), lut = new Uint32Array(256);
+export const pixel = (r, g, b) => 0xff000000 | (b << 16) | (g << 8) | r;
+export function grainPalette(rgb, grain) {
+  const lut = new Uint32Array(256);
   for (let v = 0; v < 256; v++) {
-    const t = v / 255, c = a.map((x, i) => Math.round(x + (b[i] - x) * t));
-    lut[v] = (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0];
+    const c = ((v * 73) % 256) * 3;
+    const power = grain === 'binary' ? (v < 135 ? 0 : 1) : v / 255;
+    const channel = (k) => 7 + power * (50 + 195 * rgb[c + k]);
+    lut[v] = pixel(channel(0), channel(1), channel(2));
   }
   return lut;
 }
 
 export class Field {
-  constructor(grain = 'binary') {
-    this.grain = grain;
-    this.fig = tile(grain);
-    this.gnd = tile(grain);
-    this.f = { x: 0, y: 0 };   // figure texture offset (cells)
-    this.g = { x: 0, y: 0 };   // ground texture offset (cells)
+  constructor() {
+    this.x = new Float64Array(PLANES);
+    this.y = new Float64Array(PLANES);
+    this.start = new Uint32Array(PLANES);
+    this.offset = new Int32Array(PLANES);
     this.clock = 0;
+    this.angle = 0;
   }
 
-  setGrain(grain) {
-    if (grain === this.grain) return;
-    this.grain = grain;
-    this.fig = tile(grain);
-    this.gnd = tile(grain);
+  resize(w, h) {
+    // Keep the period at least as large as the viewport to avoid visible repeats.
+    this.W = w;
+    this.H = h;
+    this.size = 2 ** Math.ceil(Math.log2(w));
+    this.height = 2 ** Math.ceil(Math.log2(h));
+    this.tile = new Uint8Array(this.size * this.height * PLANES);
+    for (let i = 0; i < this.tile.length; i++) this.tile[i] = Math.random() * 256;
   }
 
-  // motion: 'opposite' | 'still' | 'twinkle'; axis: 'v' | 'h'; speed in cells/s
-  step(dt, motion, axis, speed) {
-    const d = speed * dt, k = axis === 'v' ? 'y' : 'x';
-    if (motion === 'opposite') { this.f[k] -= d; this.g[k] += d; }
-    else if (motion === 'still') { this.f[k] -= d; }
-    else {
-      // Twinkle: jump the figure to a fresh patch of noise; the ground holds.
-      this.clock += dt * speed / 4;
+  step(dt, flow, axis, gap) {
+    if (flow === 'twinkle') {
+      this.clock += (dt * gap) / 8;
       if (this.clock >= 1) {
         this.clock %= 1;
-        this.f.x = rand() * S; this.f.y = rand() * S;
+        this.x.fill(Math.random() * this.size, 1);
+        this.y.fill(Math.random() * this.height, 1);
       }
+      return;
+    }
+    // Orbit continuously turns both velocity vectors. Their difference
+    // keeps the requested magnitude while the direction sweeps a circle.
+    if (flow === 'orbit') this.angle += dt * 1.5;
+    const dx = flow === 'orbit' ? Math.cos(this.angle) : Number(axis === 'h');
+    const dy = flow === 'orbit' ? Math.sin(this.angle) : Number(axis === 'v');
+    const ground = flow === 'still' ? 0 : 40;
+    for (let i = 0; i < PLANES; i++) {
+      const fraction = !i ? 0 : flow === 'depth' ? 0.4 + i * 0.15 : 1;
+      const distance = dt * (ground - gap * fraction);
+      this.x[i] += dx * distance;
+      this.y[i] += dy * distance;
     }
   }
 
-  // Write one frame into a Uint32 pixel view. carry shifts the figure's
-  // texture with a moving mask, so the grain rides along with the shape.
-  paint(px, mask, W, H, carry, lut, figLut) {
-    const fig = this.fig, gnd = this.gnd;
-    const fx = Math.floor(this.f.x) + carry.x, fy = Math.floor(this.f.y) + carry.y;
-    const gx = Math.floor(this.g.x), gy = Math.floor(this.g.y);
+  paint(px, mask, lut, xray, matched) {
+    const { W, H, size, height, tile, start, offset } = this;
+    const M = size - 1;
+    for (let i = 0; i < PLANES; i++) offset[i] = Math.floor(this.x[i]);
     for (let y = 0, k = 0; y < H; y++) {
-      const rf = ((y - fy) & M) * S, rg = ((y - gy) & M) * S;
+      for (let i = 0; i < PLANES; i++) {
+        start[i] = (i * height + ((y - Math.floor(this.y[i])) & (height - 1))) * size;
+      }
       for (let x = 0; x < W; x++, k++) {
-        px[k] = mask[k]
-          ? figLut[fig[rf + ((x - fx) & M)]]
-          : lut[gnd[rg + ((x - gx) & M)]];
+        // When speeds match, use the ground sample everywhere. Even a moving
+        // silhouette cannot give itself away by swapping one texture for another.
+        const plane = matched ? 0 : mask[k];
+        const v = tile[start[plane] + ((x - offset[plane]) & M)];
+        if (xray) {
+          const light = (lut[v] & 255) / 8;
+          px[k] = mask[k] ? pixel(160 + v / 3, 110 + v / 2, 242) : pixel(light, light, light + 18);
+        } else px[k] = lut[v];
       }
     }
   }
